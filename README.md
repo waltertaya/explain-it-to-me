@@ -16,43 +16,6 @@ A beautiful Chrome extension that transforms complex web content into clear, und
 - **Beautiful UI**: Modern interface with smooth animations
 - **Usage Statistics**: Track your learning journey
 
-## Installation
-
-1. **Download Extension**
-   - Clone or download this repository
-   - Open Chrome and navigate to `chrome://extensions/`
-   - Enable "Developer mode" (toggle in top right)
-   - Click "Load unpacked" and select the extension folder
-
-2. **Add Icons** (Required)
-   - Create PNG icons in the `/icons` folder:
-     - `icon16.png` (16x16 pixels)
-     - `icon32.png` (32x32 pixels) 
-     - `icon48.png` (48x48 pixels)
-     - `icon128.png` (128x128 pixels)
-
-3. **Configure API** (Developer Setup)
-   - Open `background.js`
-   - Replace `YOUR_PRECONFIGURED_API_KEY_HERE` with your actual ChatGPT API key
-   - The extension is now ready to use!
-
-## Technical Details
-
-- **Manifest Version**: 3 (latest Chrome extension standard)
-- **Permissions**: `activeTab`, `contextMenus`, `storage`
-- **AI Integration**: ChatGPT API for intelligent text processing
-- **Storage**: Chrome local storage for user preferences
-- **Framework**: Vanilla JavaScript with modern CSS
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Make your changes with proper testing
-4. Commit your changes (`git commit -m 'Add amazing feature'`)
-5. Push to the branch (`git push origin feature/amazing-feature`)
-6. Open a Pull Request
-
 ## License
 
 MIT License - feel free to use, modify, and distribute as needed.
