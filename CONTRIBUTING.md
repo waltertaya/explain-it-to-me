@@ -5,7 +5,7 @@ We welcome all improvements—bug fixes, new features, UI enhancements, document
 
 ---
 
-## 🚀 How to Contribute
+## How to Contribute
 
 ### 1. **Fork the Repository**
 
@@ -16,7 +16,7 @@ Click the **Fork** button at the top right of the GitHub page to create your own
 ### 2. **Clone Your Fork**
 
 ```bash
-git clone git@github.com:esphere-tech/explain-it-to-me.git
+git clone git@github.com:waltertaya/explain-it-to-me.git
 cd explain-it-to-me
 ```
 
@@ -38,19 +38,19 @@ Examples:
 
 ---
 
-## 🛠️ Development Setup
+## Development Setup
 
 ### Required steps:
 
 1. Install dependencies (if any)
 2. Add icons to `/icons`
-3. In `background.js`, replace:
+3. In `api.js`, replace:
 
    ```
-   YOUR_PRECONFIGURED_API_KEY_HERE
+   BACKEND_API
    ```
 
-   with your own API key
+   with your own API
 
 ### Load the extension in Chrome:
 
@@ -61,7 +61,7 @@ Examples:
 
 ---
 
-## ✔️ Coding Standards
+## Coding Standards
 
 To keep code consistent:
 
@@ -70,55 +70,3 @@ To keep code consistent:
 * Keep UI styling clean and responsive
 * Do not commit your API key
 * Follow existing project structure
-
----
-
-## 🧪 Testing Your Changes
-
-Before submitting:
-
-* Test the extension in Chrome
-* Ensure context menus still work
-* Verify explanations load smoothly
-* Check that no console errors appear
-* Test all four explanation levels
-
----
-
-## 📥 Submitting a Pull Request
-
-When you're ready:
-
-1. Push your branch:
-
-   ```bash
-   git push origin feature/your-feature-name
-   ```
-2. Open a **Pull Request** on GitHub
-3. Include:
-
-   * A clear title
-   * A description of what you changed
-   * Screenshots (if UI-related)
-
-We aim to review PRs within **3–5 days**.
-
----
-
-## 🐞 Reporting Issues
-
-If you find a bug or security issue:
-
-* Open a **GitHub Issue**
-* Describe the problem clearly
-* Include steps to reproduce
-* Attach screenshots if helpful
-
-Security-related issues can be submitted privately if needed.
-
----
-
-## ❤️ Thank You
-
-Your contributions make this project better for everyone.
-We appreciate your help in improving learning and accessibility on the web!
