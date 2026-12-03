@@ -1,4 +1,4 @@
-const BACKEND_API = 'https://explain-it-to-me.onrender.com/api/v1';
+const BACKEND_API = '_';
 
 async function requestBackend(path, body, responseField) {
     const response = await fetch(`${BACKEND_API}${path}`, {
