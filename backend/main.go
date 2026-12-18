@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -10,7 +11,14 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
-	"google.golang.org/genai"
+	"github.com/openai/openai-go"
+	"github.com/openai/openai-go/option"
+)
+
+const (
+	groqBaseURL      = "https://api.groq.com/openai/v1"
+	defaultGroqModel = "openai/gpt-oss-120b"
+	requestTimeout   = 180 * time.Second
 )
 
 var systemPrompt = map[string]string{
@@ -54,10 +62,30 @@ type FollowUpRequest struct {
 	History  []ConversationMessage `json:"history"`
 }
 
-const geminiRequestTimeout = 180 * time.Second
+func requestContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(parent), requestTimeout)
+}
 
-func geminiContext(parent context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(parent), geminiRequestTimeout)
+// complete sends a chat completion request to Groq and returns the reply text.
+func complete(ctx context.Context, client openai.Client, messages []openai.ChatCompletionMessageParamUnion) (string, error) {
+	model := os.Getenv("GROQ_MODEL")
+	if model == "" {
+		model = defaultGroqModel
+	}
+
+	result, err := client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
+		Model:    openai.ChatModel(model),
+		Messages: messages,
+	})
+	if err != nil {
+		return "", err
+	}
+
+	if len(result.Choices) == 0 {
+		return "", errors.New("no choices returned from Groq")
+	}
+
+	return result.Choices[0].Message.Content, nil
 }
 
 func main() {
@@ -65,25 +93,23 @@ func main() {
 		log.Printf("No .env file loaded: %v", err)
 	}
 
-	if os.Getenv("GEMINI_API_KEY") == "" {
-		log.Fatal("GEMINI_API_KEY is not set")
+	apiKey := os.Getenv("GROQ_KEY")
+	if apiKey == "" {
+		log.Fatal("GROQ_KEY is not set")
 	}
 
-	ctx := context.Background()
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSHandshakeTimeout = 60 * time.Second
 	transport.ResponseHeaderTimeout = 120 * time.Second
 
-	client, err := genai.NewClient(ctx, &genai.ClientConfig{
-		APIKey: os.Getenv("GEMINI_API_KEY"),
-		HTTPClient: &http.Client{
+	client := openai.NewClient(
+		option.WithAPIKey(apiKey),
+		option.WithBaseURL(groqBaseURL),
+		option.WithHTTPClient(&http.Client{
 			Transport: transport,
-			Timeout:   180 * time.Second,
-		},
-	})
-	if err != nil {
-		log.Fatalf("Failed to initialize Gemini client: %v", err)
-	}
+			Timeout:   requestTimeout,
+		}),
+	)
 
 	http.HandleFunc("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -93,7 +119,8 @@ func main() {
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]string{
-			"status": "OK",
+			"status":  "OK",
+			"version": "v3.1.1",
 		})
 	})
 
@@ -129,19 +156,15 @@ func main() {
 			return
 		}
 
-		input := prompt + "\n\nExplain the following text:\n" + body.Text
-		geminiCtx, cancel := geminiContext(r.Context())
+		reqCtx, cancel := requestContext(r.Context())
 		defer cancel()
 
-		result, err := client.Models.GenerateContent(
-			geminiCtx,
-			"gemini-3.5-flash-lite",
-			genai.Text(input),
-			nil,
-		)
-
+		explanation, err := complete(reqCtx, client, []openai.ChatCompletionMessageParamUnion{
+			openai.SystemMessage(prompt),
+			openai.UserMessage("Explain the following text:\n" + body.Text),
+		})
 		if err != nil {
-			log.Printf("Gemini API request failed: %v", err)
+			log.Printf("Groq API request failed: %v", err)
 			http.Error(
 				w,
 				"Failed to generate explanation",
@@ -150,18 +173,16 @@ func main() {
 			return
 		}
 
-		if result == nil || result.Text() == "" {
+		if explanation == "" {
 			http.Error(
 				w,
-				"No explanation returned from Gemini",
+				"No explanation returned from Groq",
 				http.StatusBadGateway,
 			)
 			return
 		}
 
-		explanation := result.Text()
-
-		log.Printf("Generated explanation: %s", explanation)
+		// log.Printf("Generated explanation: %s", explanation)
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(map[string]string{
 			"explanation": explanation,
@@ -204,43 +225,42 @@ func main() {
 			return
 		}
 
-		conversation := ""
-		for _, message := range body.History {
-			role := "Assistant"
-			if message.Role == "user" {
-				role = "User"
-			}
-			conversation += role + ": " + message.Content + "\n\n"
+		messages := []openai.ChatCompletionMessageParamUnion{
+			openai.SystemMessage(
+				"You are a helpful AI assistant continuing a conversation about explaining text to " +
+					levelDescription + ".\n\n" +
+					"Original text being discussed: \"" + body.Context.OriginalText + "\"\n\n" +
+					"Please provide helpful, clear responses that maintain the same explanation level. " +
+					"Keep responses focused and concise.",
+			),
 		}
+		for _, message := range body.History {
+			if message.Role == "user" {
+				messages = append(messages, openai.UserMessage(message.Content))
+			} else {
+				messages = append(messages, openai.AssistantMessage(message.Content))
+			}
+		}
+		messages = append(messages, openai.UserMessage(body.Question))
 
-		input := "You are a helpful AI assistant continuing a conversation about explaining text to " + levelDescription + ".\n\n" +
-			"Original text being discussed: \"" + body.Context.OriginalText + "\"\n\n" +
-			"Previous conversation:\n" + conversation +
-			"User's new question: " + body.Question + "\n\n" +
-			"Please provide a helpful, clear response that maintains the same explanation level. Keep your response focused and concise."
-		geminiCtx, cancel := geminiContext(r.Context())
+		reqCtx, cancel := requestContext(r.Context())
 		defer cancel()
 
-		result, err := client.Models.GenerateContent(
-			geminiCtx,
-			"gemini-3.5-flash-lite",
-			genai.Text(input),
-			nil,
-		)
+		response, err := complete(reqCtx, client, messages)
 		if err != nil {
-			log.Printf("Gemini follow-up request failed: %v", err)
+			log.Printf("Groq follow-up request failed: %v", err)
 			http.Error(w, "Failed to generate follow-up response", http.StatusBadGateway)
 			return
 		}
 
-		if result == nil || result.Text() == "" {
-			http.Error(w, "No response returned from Gemini", http.StatusBadGateway)
+		if response == "" {
+			http.Error(w, "No response returned from Groq", http.StatusBadGateway)
 			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(map[string]string{
-			"response": result.Text(),
+			"response": response,
 		}); err != nil {
 			log.Printf("Failed to encode follow-up response: %v", err)
 		}
